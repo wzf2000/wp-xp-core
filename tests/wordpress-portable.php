@@ -208,6 +208,20 @@ $saved = WP_XP_Core_Achievements::save($task, wp_create_nonce('wp_xp_core_achiev
 $verify('Task fixture saves at version one', !is_wp_error($saved));
 $existing = WP_XP_Core_Achievements::definitions()[$saved['id']];
 $edit = WP_XP_Core_Achievements::validate(array_intersect_key($existing, $preview['task']));
+$saved_revision = WP_XP_Core_Achievements::revision();
+$original_audit = WP_XP_Core_Management::audit_history();
+$unchanged = WP_XP_Core_Achievements::save(
+    $edit,
+    wp_create_nonce('wp_xp_core_achievements'),
+    $saved_revision,
+);
+$verify(
+    'Resaving the same definition preserves the revision, event boundary and audit history',
+    $unchanged === ['id' => $saved['id'], 'unchanged' => true] &&
+        WP_XP_Core_Achievements::revision() === $saved_revision &&
+        WP_XP_Core_Achievements::definitions()[$saved['id']] === $existing &&
+        WP_XP_Core_Management::audit_history() === $original_audit,
+);
 $edit['title'] = 'Edited title only';
 $title_preview = WP_XP_Core_Achievements::preview(
     $edit,
@@ -227,6 +241,17 @@ $condition_preview = WP_XP_Core_Achievements::preview(
 $verify(
     'Reward preview predicts the save version boundary',
     $condition_preview['restarts'] && $condition_preview['version'] === $existing['version'] + 1,
+);
+$changed = WP_XP_Core_Achievements::save(
+    $edit,
+    wp_create_nonce('wp_xp_core_achievements'),
+    $saved_revision,
+);
+$verify(
+    'Saving a changed condition applies the exact version shown in preview',
+    $changed === ['id' => $saved['id'], 'unchanged' => false] &&
+        WP_XP_Core_Achievements::definitions()[$saved['id']]['version'] ===
+            $condition_preview['version'],
 );
 $edit['id'] = '';
 $edit['enabled'] = false;

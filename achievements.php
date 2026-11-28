@@ -381,8 +381,7 @@ final class WP_XP_Core_Achievements
             array_intersect_key($base, array_flip($conditions)) !==
                 array_intersect_key($value, array_flip($conditions));
     }
-    /** Validate an editor draft without persisting configuration or reading user progress. */
-    public static function preview(array $input, $nonce, $revision)
+    private static function editor_error($nonce): ?WP_Error
     {
         if (!current_user_can('manage_options')) {
             return self::error('forbidden', wp_xp_core_t('没有管理任务的权限。'), 403);
@@ -390,32 +389,70 @@ final class WP_XP_Core_Achievements
         if (!is_string($nonce) || !wp_verify_nonce($nonce, 'wp_xp_core_achievements')) {
             return self::error('nonce', wp_xp_core_t('验证已过期，请刷新页面。'), 403);
         }
-        if (!is_string($revision) || !hash_equals(self::revision(), $revision)) {
+        return null;
+    }
+    private static function revision_error($raw, $revision): ?WP_Error
+    {
+        if (!is_string($revision) || !hash_equals(WP_XP_Core_Settings::revision($raw), $revision)) {
             return self::error('conflict', wp_xp_core_t('任务列表已更新，请刷新后再修改。'), 409);
+        }
+        return null;
+    }
+    private static function definition_change(array $definitions, array $task, string $id)
+    {
+        $existing = $definitions[$task['id']] ?? null;
+        if ($task['id'] !== '' && $existing === null) {
+            return self::error('missing', wp_xp_core_t('任务不存在。'), 404);
+        }
+        if ($task['id'] === '' && count($definitions) >= 50) {
+            return self::error(
+                'limit',
+                wp_xp_core_t('最多保留五十个任务，可先停用不再使用的任务。'),
+            );
+        }
+        $definitions[$id] = $task;
+        try {
+            self::validate_graph($definitions);
+        } catch (InvalidArgumentException $e) {
+            return self::error('input', $e->getMessage());
+        }
+        $base = $existing ? self::validate(array_intersect_key($existing, $task), false) : null;
+        $restarts = self::restarts($base, $task);
+        return [
+            'existing' => $existing,
+            'unchanged' => $base === $task,
+            'restarts' => $restarts,
+            'version' => $existing ? (int) $existing['version'] + (int) $restarts : 1,
+        ];
+    }
+    /** Validate an editor draft without persisting configuration or reading user progress. */
+    public static function preview(array $input, $nonce, $revision)
+    {
+        $error = self::editor_error($nonce);
+        if ($error !== null) {
+            return $error;
+        }
+        $raw = get_option(self::OPTION, null);
+        $error = self::revision_error($raw, $revision);
+        if ($error !== null) {
+            return $error;
         }
         try {
             $task = self::validate($input);
-            $all = self::definitions();
-            if ($task['id'] !== '' && !isset($all[$task['id']])) {
-                return self::error('missing', wp_xp_core_t('任务不存在。'), 404);
+            $change = self::definition_change(
+                is_array($raw) ? $raw : [],
+                $task,
+                $task['id'] ?: 'draft',
+            );
+            if (is_wp_error($change)) {
+                return $change;
             }
-            if ($task['id'] === '' && count($all) >= 50) {
-                return self::error(
-                    'limit',
-                    wp_xp_core_t('最多保留五十个任务，可先停用不再使用的任务。'),
-                );
-            }
-            $all[$task['id'] ?: 'draft'] = $task;
-            self::validate_graph($all);
-            $existing = self::definitions()[$task['id']] ?? null;
-            $base = $existing ? self::validate(array_intersect_key($existing, $task), false) : null;
-            $restarts = self::restarts($base, $task);
             return [
                 'preview' => true,
                 'task' => $task,
-                'new_task' => $existing === null,
-                'restarts' => $restarts,
-                'version' => $existing ? (int) $existing['version'] + (int) $restarts : 1,
+                'new_task' => $change['existing'] === null,
+                'restarts' => $change['restarts'],
+                'version' => $change['version'],
             ];
         } catch (InvalidArgumentException $e) {
             return self::error('input', $e->getMessage());
@@ -423,11 +460,9 @@ final class WP_XP_Core_Achievements
     }
     public static function save(array $input, $nonce, $revision)
     {
-        if (!current_user_can('manage_options')) {
-            return self::error('forbidden', wp_xp_core_t('没有管理任务的权限。'), 403);
-        }
-        if (!is_string($nonce) || !wp_verify_nonce($nonce, 'wp_xp_core_achievements')) {
-            return self::error('nonce', wp_xp_core_t('验证已过期，请刷新页面。'), 403);
+        $error = self::editor_error($nonce);
+        if ($error !== null) {
+            return $error;
         }
         if (!Reader_Experience::ready()) {
             return self::error('maintenance', wp_xp_core_t('经验系统维护中。'), 503);
@@ -445,49 +480,27 @@ final class WP_XP_Core_Achievements
                 WP_XP_Core_Management::require_options_transaction();
                 self::clear_cache();
                 $raw = get_option(self::OPTION, null);
-                if (
-                    !is_string($revision) ||
-                    !hash_equals(WP_XP_Core_Settings::revision($raw), $revision)
-                ) {
-                    return self::error(
-                        'conflict',
-                        wp_xp_core_t('任务列表已更新，请刷新后再修改。'),
-                        409,
-                    );
+                $error = self::revision_error($raw, $revision);
+                if ($error !== null) {
+                    return $error;
                 }
-                $old = self::definitions();
-                $next = $old;
+                $next = is_array($raw) ? $raw : [];
+                $id =
+                    $task['id'] ?: 't_' . substr(str_replace('-', '', wp_generate_uuid4()), 0, 16);
+                $change = self::definition_change($next, $task, $id);
+                if (is_wp_error($change)) {
+                    return $change;
+                }
+                if ($change['unchanged']) {
+                    return ['id' => $task['id'], 'unchanged' => true];
+                }
+                $existing = $change['existing'];
                 $value = $task;
-                $existing = $old[$task['id']] ?? null;
-                if ($task['id'] !== '' && !$existing) {
-                    return self::error('missing', wp_xp_core_t('任务不存在。'), 404);
-                }
-                if (!$existing && count($old) >= 50) {
-                    return self::error(
-                        'limit',
-                        wp_xp_core_t('最多保留五十个任务，可先停用不再使用的任务。'),
-                    );
-                }
-                if (!$existing) {
-                    $value['id'] = 't_' . substr(str_replace('-', '', wp_generate_uuid4()), 0, 16);
-                }
-                $base = $existing
-                    ? self::validate(array_intersect_key($existing, $task), false)
-                    : null;
-                $next[$value['id']] = $value;
-                try {
-                    self::validate_graph($next);
-                } catch (InvalidArgumentException $e) {
-                    return self::error('input', $e->getMessage());
-                }
-                if ($base === $value) {
-                    return ['id' => $value['id'], 'unchanged' => true];
-                }
-                $new_version = self::restarts($base, $value);
-                $value['number'] = $existing ? (int) $existing['number'] : count($old) + 1;
-                $value['version'] = $existing ? (int) $existing['version'] + (int) $new_version : 1;
+                $value['id'] = $id;
+                $value['number'] = $existing ? (int) $existing['number'] : count($next) + 1;
+                $value['version'] = $change['version'];
                 global $wpdb;
-                $boundary = $new_version
+                $boundary = $change['restarts']
                     ? $wpdb->get_var(
                         'SELECT COALESCE(MAX(id),0) FROM ' . Reader_Experience::table(),
                     )
@@ -496,7 +509,7 @@ final class WP_XP_Core_Achievements
                     throw new RuntimeException('Task boundary unavailable');
                 }
                 $value['start_event_id'] = (int) $boundary;
-                $value['created_at'] = $new_version ? time() : $existing['created_at'];
+                $value['created_at'] = $change['restarts'] ? time() : $existing['created_at'];
                 $next[$value['id']] = $value;
                 Reader_Experience::touch_option(self::OPTION);
                 if (!update_option(self::OPTION, $next, false)) {
