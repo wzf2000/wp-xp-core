@@ -4,8 +4,10 @@ import argparse
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 
 from release import VERSION_RE
 
@@ -46,7 +48,7 @@ def prepare(version, root=ROOT):
     changes["wp-xp-core.php"] = replace(
         header, r"^(    const VERSION = ')[^']+(';)$", lambda m: m[1] + version + m[2]
     )
-    candidate = "-" in version
+    prerelease = "-" in version
     for name in DOCUMENTS:
         text = (root / name).read_text()
         text = replace(
@@ -55,7 +57,7 @@ def prepare(version, root=ROOT):
             lambda m: f"<!-- wp-xp-core-version: {version} -->",
         )
         if name == "README.md":
-            status = "候选版，尚未发布" if candidate else "正式版"
+            status = "预发行版" if prerelease else "正式版"
             text = replace(
                 text,
                 r"^本文档对应 \*\*[^*]+\*\*[^。]+。",
@@ -63,7 +65,7 @@ def prepare(version, root=ROOT):
             )
             text = replace(text, r"^(本文档适用于 )\S+(。)", lambda m: m[1] + version + m[2])
         elif name == "README.en.md":
-            status = "unpublished candidate" if candidate else "stable"
+            status = "prerelease" if prerelease else "stable"
             text = replace(
                 text,
                 r"^This documentation covers [^\n*]+\*\*[^*]+\*\*\.",
@@ -90,10 +92,26 @@ def prepare(version, root=ROOT):
             r"(Project-Id-Version: WP XP Core )[^\\]+(\\n)",
             lambda m: m[1] + version + m[2],
         )
-    # Validate every maintained field before writing any source file.
-    for name, text in changes.items():
-        (root / name).write_text(text)
-    subprocess.run([sys.executable, "tools/languages.py"], cwd=root, check=True)
+    # The native compiler can reject missing translations after producing files.
+    # Keep all its outputs disposable until compilation and validation both pass.
+    changes = {Path(name): text.encode() for name, text in changes.items()}
+    with tempfile.TemporaryDirectory(prefix="wp-xp-core-version-") as temporary:
+        staging = Path(temporary)
+        shutil.copytree(root / "languages", staging / "languages")
+        (staging / "tools").mkdir()
+        shutil.copyfile(root / "tools/languages.py", staging / "tools/languages.py")
+        for name, content in changes.items():
+            if name.parts[0] == "languages":
+                (staging / name).write_bytes(content)
+        subprocess.run([sys.executable, "tools/languages.py"], cwd=staging, check=True)
+        subprocess.run([sys.executable, "tools/languages.py", "--check"], cwd=staging, check=True)
+        for path in (staging / "languages").iterdir():
+            if path.suffix in {".mo", ".json"}:
+                changes[path.relative_to(staging)] = path.read_bytes()
+    for name, content in changes.items():
+        target = root / name
+        if not target.exists() or target.read_bytes() != content:
+            target.write_bytes(content)
 
 
 if __name__ == "__main__":

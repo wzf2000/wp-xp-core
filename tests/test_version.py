@@ -4,6 +4,7 @@ import importlib.util
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -47,8 +48,10 @@ class VersionPreparation(unittest.TestCase):
         for version in ["2.2.1-rc.2", "2.2.1", "2.3.0-beta.1"]:
             VERSION.prepare(version, self.root)
             snapshot = self.snapshot()
+            mtimes = self.mtimes()
             VERSION.prepare(version, self.root)
             self.assertEqual(snapshot, self.snapshot())
+            self.assertEqual(mtimes, self.mtimes())
             self.assertEqual(changelog, (self.root / "CHANGELOG.md").read_bytes())
             for name in VERSION.DOCUMENTS:
                 text = (self.root / name).read_text()
@@ -61,7 +64,7 @@ class VersionPreparation(unittest.TestCase):
                 for path in (self.root / "languages").glob("*." + suffix):
                     self.assertIn("WP XP Core " + version + r"\n", path.read_text())
             self.assertIn(
-                "unpublished candidate" if "-" in version else "stable",
+                "prerelease" if "-" in version else "stable",
                 (self.root / "README.en.md").read_text(),
             )
 
@@ -76,3 +79,43 @@ class VersionPreparation(unittest.TestCase):
         with self.assertRaises(ValueError):
             VERSION.prepare("2.2.1", self.root)
         self.assertEqual(before, self.snapshot())
+
+    def mtimes(self):
+        return {
+            p.relative_to(self.root): p.stat().st_mtime_ns
+            for p in self.root.rglob("*")
+            if p.is_file()
+        }
+
+    def test_native_missing_translation_preserves_source_and_can_retry(self):
+        path = self.root / "languages/js-strings.json"
+        original = path.read_bytes()
+        strings = json.loads(original)
+        strings.append("Synthetic untranslated version fixture")
+        path.write_text(json.dumps(strings, ensure_ascii=False))
+        before, mtimes = self.snapshot(), self.mtimes()
+        with self.assertRaises(subprocess.CalledProcessError):
+            VERSION.prepare("2.2.1-rc.3", self.root)
+        self.assertEqual(before, self.snapshot())
+        self.assertEqual(mtimes, self.mtimes())
+        path.write_bytes(original)
+        VERSION.prepare("2.2.1-rc.3", self.root)
+        self.assertEqual(
+            json.loads((self.root / "package.json").read_text())["version"], "2.2.1-rc.3"
+        )
+
+    def test_native_parse_error_preserves_source_and_can_retry(self):
+        path = self.root / "languages/wp-xp-core-en_US.po"
+        original = path.read_bytes()
+        with path.open("a") as output:
+            output.write('\nmsgid "unterminated fixture\n')
+        before, mtimes = self.snapshot(), self.mtimes()
+        with self.assertRaises(subprocess.CalledProcessError):
+            VERSION.prepare("2.2.1-rc.3", self.root)
+        self.assertEqual(before, self.snapshot())
+        self.assertEqual(mtimes, self.mtimes())
+        path.write_bytes(original)
+        VERSION.prepare("2.2.1-rc.3", self.root)
+        self.assertEqual(
+            json.loads((self.root / "package.json").read_text())["version"], "2.2.1-rc.3"
+        )

@@ -3,8 +3,8 @@
 此流程只生成安装包或发布 GitHub Release，不连接或更新 WordPress 站点。新站启用时使用内置配置；高级外部接入详见 [配置说明](CONFIGURATION.md)。
 This workflow builds packages or publishes a GitHub Release; it never connects to or updates WordPress sites. New sites use built-in setup at activation; for advanced external integration, see [Configuration](CONFIGURATION.en.md).
 
-1. 运行 `npm run version:prepare -- 2.2.1-rc.1`（替换为目标版本），同步 npm 包、锁文件、插件头、运行时常量、双语文档当前版本及 PO/POT 项目头，并用原生工具生成语言包。此命令可重复运行；预发行版明确标为尚未发布的候选。手工在变更日志顶部填写准确版本及本次变化，再通过 Pull Request 提交。历史版本与人工发行说明不会自动改写。
-   Run `npm run version:prepare -- 2.2.1-rc.1` with the target version to align package/lock identities, plugin/runtime versions, current bilingual notices and PO/POT headers, then compile catalogs with the native tool. Reruns are safe; prereleases are marked as unpublished candidates. Manually add the exact version and changes at the top of the changelog, then submit a Pull Request. Historical references and authored release notes are preserved.
+1. 运行 `npm run version:prepare -- 2.2.1-rc.2`（替换为目标版本），同步 npm 包、锁文件、插件头、运行时常量、双语文档当前版本及 PO/POT 项目头，并用原生工具生成语言包。此命令先在临时目录生成并校验语言包，通过后只写回有变化的文件，可重复运行；版本后缀只决定正式版或预发行版的中性说明，不判断公开发行状态。手工在变更日志顶部填写准确版本及本次变化，再通过 Pull Request 提交。历史版本与人工发行说明不会自动改写。
+   Run `npm run version:prepare -- 2.2.1-rc.2` with the target version to align package/lock identities, plugin/runtime versions, current bilingual notices and PO/POT headers, then compile catalogs with the native tool. The command compiles and validates catalogs in a temporary directory before writing only changed files. Reruns are safe; version suffixes select neutral stable/prerelease notices without inferring publication status. Manually add the exact version and changes at the top of the changelog, then submit a Pull Request. Historical references and authored release notes are preserved.
 2. 等待 `Required checks` 成功并合入 `main`。
    Wait for `Required checks` and merge into `main`.
 3. 在 Actions 选择 **Manual WP XP Core Release**，分支选 `main`，填写不含 `v` 的精确版本。默认 `publish=false`，仅生成可下载附件。

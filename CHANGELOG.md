@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.2.1-rc.2
+
+- 版本准备先在临时目录用原生工具生成并校验语言包；缺少译文或 PO 解析失败时保留源树，成功时只写有变化的文件。
+- 自动生成的双语 README 使用中性的预发行版说明，不再根据版本后缀推断是否已公开发行。
+
+Version preparation compiles and validates native catalogs before updating source files. Missing translations or malformed PO input leave the source tree untouched; success writes only changed files. Generated bilingual README notices describe prereleases without inferring publication status.
+
 ## 2.2.1-rc.1
 
 - 候选版，尚未发布。任务与成就的只读预览与保存共用定义校验和版本规划，统一错误返回；预览不保存定义、不发放奖励。
