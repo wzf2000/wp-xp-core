@@ -9,7 +9,8 @@
     "package": "python3 tools/package.py",
     "package:check": "python3 tools/release.py --check-package",
     "identity:check": "python3 tools/identity_scan.py",
-    "test:frontend": "playwright test"
+    "test:frontend": "playwright test",
+    "version:prepare": "python3 tools/version.py"
   },
   "devDependencies": {
     "@prettier/plugin-php": "0.25.0",
@@ -19,6 +20,6 @@
     "prettier": "3.9.6",
     "@playwright/test": "1.55.1"
   },
-  "version": "2.2.0",
+  "version": "2.2.1-rc.1",
   "license": "GPL-2.0-or-later"
 }

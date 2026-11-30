@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.2.1-rc.1
+
+- 候选版，尚未发布。任务与成就的只读预览与保存共用定义校验和版本规划，统一错误返回；预览不保存定义、不发放奖励。
+- 增加维护者版本准备入口，同步当前版本身份、双语说明与原生语言包，保留历史版本及人工发行说明。
+
+Unpublished candidate. Read-only task and achievement previews share definition validation and version planning with saves, with consistent error handling; previews neither save definitions nor grant rewards. A repeatable maintainer command aligns current version identities, bilingual notices and native catalogs while retaining historical references and authored release notes.
+
 ## 2.2.0
 
 - 自动任务可选择已注册的可信扩展活动，按活动、对象或自然日累计；撤销影响未领取进度，已有荣誉保留，旧四类任务及经验规则保持。
