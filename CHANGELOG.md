@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.2.1
+
+- 任务与成就的只读预览与保存共用定义校验和版本规划，统一错误返回；预览不保存定义、不发放奖励。
+- 提供可重复运行的维护者版本准备入口，在临时目录编译校验语言包并在写入前校验输入、失败时恢复已写文件，同步当前版本身份、双语说明与原生语言包；保留历史记录与人工发行说明。
+- 改进本地临时 WordPress 回归与原子升级切换支持；不改变既有经验规则、余额、历史事件、数据结构或默认开关。
+
+Stable 2.2.1 aligns read-only task and achievement previews with save-time definition validation and version planning while never saving definitions or granting rewards during preview. It adds a repeatable version preparation workflow that stages native catalog compilation, validates inputs before committing, and recovers failed writes while preserving historical notes, alongside native temporary-lab and atomic upgrade-swap test support. Existing rules, balances, history, schema and defaults remain unchanged.
+
 ## 2.2.1-rc.2
 
 - 版本准备先在临时目录用原生工具生成并校验语言包；缺少译文或 PO 解析失败时保留源树，成功时只写有变化的文件。
