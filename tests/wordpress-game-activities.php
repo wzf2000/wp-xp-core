@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/temporary-lab.php';
 /** Optional real replay/settlement bridge, restricted to a marked synthetic local game lab. */
 if (
     PHP_SAPI !== 'cli' ||
@@ -14,7 +15,8 @@ $owner_path = realpath((string) getenv('WP_XP_TEST_OWNER_FILE'));
 $owner = $owner_path ? json_decode(file_get_contents($owner_path), true) : null;
 if (
     !$owner_path ||
-    !str_starts_with($owner_path, '/tmp/') ||
+    !wp_xp_test_temporary_path((string) getenv('WP_XP_TEST_OWNER_FILE')) ||
+    !wp_xp_test_database_host(DB_HOST) ||
     !is_array($owner) ||
     ($owner['token'] ?? null) !== get_option('wp_xp_core_test_owner') ||
     realpath($owner['site'] ?? '') !== realpath(ABSPATH)

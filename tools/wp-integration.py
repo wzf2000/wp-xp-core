@@ -10,6 +10,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import time
 import uuid
 import urllib.request
@@ -153,14 +154,70 @@ def companion_manifest(path, checksum, version):
     return manifest
 
 
+def temporary_path(path):
+    """Accept the system /tmp alias only; reject additional symlinks and traversal."""
+    root = Path("/tmp").resolve()
+    path = path.absolute()
+    resolved = path.resolve()
+    if ".." in path.parts or root not in resolved.parents:
+        raise ValueError("Use an exact path inside the system /tmp directory")
+    alias = Path("/tmp") / resolved.relative_to(root)
+    if path not in {resolved, alias}:
+        raise ValueError("Temporary path must contain no additional symlinks")
+    return resolved
+
+
+def new_lab(path):
+    lab = temporary_path(path)
+    if lab.parent != Path("/tmp").resolve() or lab.exists() or path.is_symlink():
+        raise ValueError("Use a new direct /tmp lab directory")
+    return lab
+
+
+def database_host(host):
+    if host.startswith("localhost:"):
+        socket = temporary_path(Path(host.split(":", 1)[1]))
+        if not socket.exists() or not stat.S_ISSOCK(socket.stat().st_mode):
+            raise ValueError("Use an exact existing temporary Unix socket")
+        return "localhost:" + str(socket)
+    match = re.fullmatch(r"127\.0\.0\.1:([0-9]{1,5})", host)
+    if not match or not 1 <= int(match[1]) <= 65535:
+        raise ValueError("Synthetic database must use explicit loopback TCP or a /tmp socket")
+    return host
+
+
 def exchange_directories(first, second):
-    # Both directories are on the same owned /tmp filesystem. Linux's exchange
-    # keeps the plugin path continuously present and never runs activation hooks.
+    # The owned upgrade runner supplies sibling directories. Never fall back to
+    # two renames: the installed path must stay present throughout the exchange.
+    first, second = temporary_path(first), temporary_path(second)
+    if (
+        first == second
+        or first.parent != second.parent
+        or not first.is_dir()
+        or not second.is_dir()
+        or first.stat().st_dev != second.stat().st_dev
+    ):
+        raise ValueError("Atomic upgrade requires distinct temporary sibling directories")
     library = ctypes.CDLL(None, use_errno=True)
-    rename = library.renameat2
-    rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+    if sys.platform == "darwin":
+        # macOS SDK sys/stdio.h: renamex_np(..., RENAME_SWAP = 0x00000002).
+        rename = library.renamex_np
+        rename.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
+        arguments = (os.fsencode(first), os.fsencode(second), 2)
+    elif sys.platform.startswith("linux"):
+        rename = library.renameat2
+        rename.argtypes = [
+            ctypes.c_int,
+            ctypes.c_char_p,
+            ctypes.c_int,
+            ctypes.c_char_p,
+            ctypes.c_uint,
+        ]
+        arguments = (-100, os.fsencode(first), -100, os.fsencode(second), 2)
+    else:
+        raise RuntimeError("Native atomic directory exchange is unsupported on this platform")
     rename.restype = ctypes.c_int
-    if rename(-100, os.fsencode(first), -100, os.fsencode(second), 2) != 0:
+    if rename(*arguments) != 0:
         raise OSError(ctypes.get_errno(), "Atomic upgrade directory exchange failed")
 
 
@@ -207,24 +264,10 @@ def main():
         if args.upgrade_from
         else (None, None)
     )
-    lab = args.lab.resolve()
-    if lab.parent != Path("/tmp") or args.lab.is_symlink() or lab.exists():
-        raise ValueError("Use a new direct /tmp lab directory")
+    lab = new_lab(args.lab)
     if os.environ.get("WP_XP_TEST_DATABASE") != DATABASE:
         raise ValueError("Explicit WP_XP_TEST_DATABASE=wp_xp_core_ci required")
-    host = os.environ.get("WP_XP_TEST_DB_HOST", "127.0.0.1:3306")
-    if host.startswith("localhost:/tmp/"):
-        socket = Path(host.split(":", 1)[1])
-        if (
-            socket.resolve() != socket
-            or not socket.exists()
-            or not stat.S_ISSOCK(socket.stat().st_mode)
-        ):
-            raise ValueError("Use an exact existing temporary Unix socket")
-    else:
-        match = re.fullmatch(r"127\.0\.0\.1:([0-9]{1,5})", host)
-        if not match or not 1 <= int(match[1]) <= 65535:
-            raise ValueError("Synthetic database must use explicit loopback TCP or a /tmp socket")
+    host = database_host(os.environ.get("WP_XP_TEST_DB_HOST", "127.0.0.1:3306"))
     if not args.wp_cli.is_file() or args.wp_cli.is_symlink():
         raise ValueError("Use an existing WP-CLI PHAR")
     os.umask(0o077)

@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.2.1
+
+- 任务与成就的只读预览与保存共用定义校验和版本规划，统一错误返回；预览不保存定义、不发放奖励。
+- 提供可重复运行的维护者版本准备入口，在临时目录编译校验语言包并在写入前校验输入、失败时恢复已写文件，同步当前版本身份、双语说明与原生语言包；保留历史记录与人工发行说明。
+- 改进本地临时 WordPress 回归与原子升级切换支持；不改变既有经验规则、余额、历史事件、数据结构或默认开关。
+
+Stable 2.2.1 aligns read-only task and achievement previews with save-time definition validation and version planning while never saving definitions or granting rewards during preview. It adds a repeatable version preparation workflow that stages native catalog compilation, validates inputs before committing, and recovers failed writes while preserving historical notes, alongside native temporary-lab and atomic upgrade-swap test support. Existing rules, balances, history, schema and defaults remain unchanged.
+
+## 2.2.1-rc.2
+
+- 版本准备先在临时目录用原生工具生成并校验语言包；缺少译文或 PO 解析失败时保留源树，成功时只写有变化的文件。
+- 自动生成的双语 README 使用中性的预发行版说明，不再根据版本后缀推断是否已公开发行。
+
+Version preparation compiles and validates native catalogs before updating source files. Missing translations or malformed PO input leave the source tree untouched; success writes only changed files. Generated bilingual README notices describe prereleases without inferring publication status.
+
+## 2.2.1-rc.1
+
+- 候选版，尚未发布。任务与成就的只读预览与保存共用定义校验和版本规划，统一错误返回；预览不保存定义、不发放奖励。
+- 增加维护者版本准备入口，同步当前版本身份、双语说明与原生语言包，保留历史版本及人工发行说明。
+
+Unpublished candidate. Read-only task and achievement previews share definition validation and version planning with saves, with consistent error handling; previews neither save definitions nor grant rewards. A repeatable maintainer command aligns current version identities, bilingual notices and native catalogs while retaining historical references and authored release notes.
+
 ## 2.2.0
 
 - 自动任务可选择已注册的可信扩展活动，按活动、对象或自然日累计；撤销影响未领取进度，已有荣誉保留，旧四类任务及经验规则保持。

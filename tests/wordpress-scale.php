@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/temporary-lab.php';
 /** Opt-in synthetic 10k/50k read workload; the ledger here is fixture data, not real rewards. */
 if (
     PHP_SAPI !== 'cli' ||
@@ -13,12 +14,12 @@ $site = realpath(ABSPATH);
 $owner_file = getenv('WP_XP_TEST_OWNER_FILE');
 if (
     !$site ||
-    !str_starts_with($site, '/tmp/') ||
+    !wp_xp_test_temporary_path(rtrim(ABSPATH, '/')) ||
     !$owner_file ||
     $owner_file !== dirname($site) . '/.wp-xp-core-test-owner' ||
     is_link($owner_file) ||
     !is_readable($owner_file) ||
-    !preg_match('~^(127\.0\.0\.1:[0-9]+|localhost:/tmp/[^\x00]+)$~D', DB_HOST)
+    !wp_xp_test_database_host(DB_HOST)
 ) {
     throw new RuntimeException('Owned temporary loopback fixture required.');
 }
